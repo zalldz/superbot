@@ -402,7 +402,34 @@ def _mid(resp) -> list[int]:
     return [m["message_id"]] if isinstance(m, dict) and m.get("message_id") else []
 
 
+SENT_FILE = f"{CFG_DIR}/sent.json"           # bot message id → its text (Telegram rich messages carry no .text in replies)
+SENT_KEEP = 150
+
+
+def remember_text(mids: list[int], text: str):
+    if not mids:
+        return
+    try:
+        try:
+            d = json.load(open(SENT_FILE))
+        except Exception:
+            d = {}
+        d.update({str(m): text[:1500] for m in mids})
+        d = dict(sorted(d.items(), key=lambda kv: int(kv[0]))[-SENT_KEEP:])
+        with open(SENT_FILE + ".tmp", "w") as f:
+            json.dump(d, f)
+        os.replace(SENT_FILE + ".tmp", SENT_FILE)
+    except Exception as e:
+        print(f"remember_text: {e}", flush=True)
+
+
 def send(chat_id: str, text: str, reply_to: int | None = None) -> list[int]:
+    mids = _send(chat_id, text, reply_to)
+    remember_text(mids, redact(text))
+    return mids
+
+
+def _send(chat_id: str, text: str, reply_to: int | None = None) -> list[int]:
     """Send as a native rich message; fall back to chunked HTML, then plain. Returns sent message ids."""
     text = redact(text)
     if len(text) <= 30000:
@@ -1573,6 +1600,18 @@ def handle_update(u: dict):
     replied =(msg.get("reply_to_message") or {}).get("message_id")
     mid = msg.get("message_id")
     opts = {"thread": load_threads().get(str(replied), "") if replied else "", "heavy": heavy, "mids": [mid]}
+    rm = msg.get("reply_to_message") or {}
+    quoted = (rm.get("text") or rm.get("caption") or "").strip()
+    if not quoted and replied:
+        try:
+            quoted = json.load(open(SENT_FILE)).get(str(replied), "").strip()
+        except Exception:
+            pass
+    if quoted and text:                     # the model can't see what "yang ini"/"opsi 1" points at otherwise
+        who = "your earlier message" if (rm.get("from") or {}).get("is_bot") else "an earlier message"
+        text = f'[The user is replying to {who}: """{quoted[:1500]}"""]\n\n{text}'
+    if replied:
+        print(f"  reply to {replied} → thread {opts['thread'][:8] or 'none'}, quote {len(quoted)} chars, keys {sorted(rm)[:12]}", flush=True)
     react(chat_id, mid)                     # 👀 seen
     print(f"[{time.strftime('%H:%M:%S')}] chat {chat_id}: {text[:80] or '(media)'}", flush=True)
     if has_photo:
