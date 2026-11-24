@@ -23,7 +23,7 @@ You (Telegram) ──▶ Superbot ──▶ claude -p --resume <session> ──�
   `USER.md` (you), `AGENTS.md` (operating rules) plus long-term memory. Sessions
   auto-rotate when they grow large or go idle: a cheap reflection pass saves lessons to
   memory and leaves a short `HANDOFF.md` for the next session. Audit with `/brain`,
-  remove with `/forget <name>`.
+  remove with `/forget <name>`. Each message also recalls the most relevant memories automatically (keyword match, no AI tokens).
 - **Live remote shell**: see what Claude is doing (`🔧 Bash: docker ps`) as it works,
   `/stop` it any time, keep typing while it works (messages are merged into one round).
 - **Status at a glance**: every message gets a reaction: 👀 seen → 👨‍💻 working → 👍 done

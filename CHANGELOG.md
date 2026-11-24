@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.8.0 — 2026-11-24
+
+- `bot.py` (1.7k lines) split into the `superbot/` package: config, i18n, richtext, tgapi, workspace, memory,
+  runner, stats, undo, approval, app. `bot.py` is now a 38-line entry point (service, hook and `--send/--ask`
+  paths unchanged). Cross-module calls use `module.name`, so tests patch the module that owns the name.
+- Memory no longer falls out of view: the prompt index used to be cut at 1500 chars (~10 of 100+ memories
+  visible). Now the memories matching *each message* (name + description keywords, recency tiebreak,
+  `[BASI]` entries skipped) are injected after the stable prompt prefix, plus a newest-first index slice
+  and the total count. Zero AI tokens, ~5 lines per message.
+- `memory.reindex()` (at startup and after every reflection) drops index lines whose file is gone and adds
+  orphan files, so a saved memory can never be unreachable.
+- Reflection prompt: check for an existing file first, save corrections / hard-won fixes / recurring
+  procedures, and tag outdated memories `[BASI]`.
+
 ## 2.7.0 — 2026-11-20
 
 - Fleet (hub → spokes, one way): `/fleet` (status of every spoke), `/fleet <name>` (list memories),
