@@ -49,14 +49,20 @@ def check_disk() -> tuple[bool, str]:
     return (not bad), ("disk ≥" if bad else "") + f"{DISK_PCT}%: " + ", ".join(bad)
 
 
+FAILED_USER: list[str] = []     # user-scope failed units of this run → buttons on the alert
+
+
 def check_units() -> tuple[bool, str]:
     fails = []
+    FAILED_USER.clear()
     for scope in (["systemctl", "--failed"], ["systemctl", "--user", "--failed"]):
         out = _sh(scope)
         for line in out.splitlines():
             if line and line[0] in "●○×" and "loaded" in line and "failed" in line:
                 name = line.split()[1]
                 fails.append(name)
+                if "--user" in scope:
+                    FAILED_USER.append(name)
     return (not fails), "unit gagal: " + ", ".join(fails)
 
 
@@ -99,7 +105,12 @@ def run():
         was_bad = (not prev_entry[0]) if prev_entry else True   # unknown → anggap bad, no spam start pertama
         now_bad = not curr[key][0]
         if now_bad and not was_bad:
-            tg("sendMessage", chat_id=_owner(), text=f"🚨 ALERT {key}: {curr[key][1]}")
+            extra = {}
+            if key == "units" and FAILED_USER:
+                btn = [[{"text": f"📜 {n}", "callback_data": f"al:log:{n}"[:64]},
+                        {"text": f"🔄 {n}", "callback_data": f"al:rs:{n}"[:64]}] for n in FAILED_USER[:3]]
+                extra["reply_markup"] = json.dumps({"inline_keyboard": btn})
+            tg("sendMessage", chat_id=_owner(), text=f"🚨 ALERT {key}: {curr[key][1]}", **extra)
         elif not now_bad and was_bad and prev_entry is not None:
             tg("sendMessage", chat_id=_owner(), text=f"✅ PULIH {key}")
     with open(STATE_FILE, "w") as f:

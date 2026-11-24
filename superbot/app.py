@@ -14,9 +14,15 @@ import urllib.request
 from . import memory, approval, config, i18n, runner, stats, tgapi, undo, workspace
 
 
-def run_quick(chat_id: str, cmd: str):
-    """Owner shortcut: run the configured shell command directly, no Claude round."""
-    p = subprocess.Popen(config.CONFIG["quick_commands"][cmd], shell=True, stdout=subprocess.PIPE,
+def run_quick(chat_id: str, cmd: str, arg: str = ""):
+    """Owner shortcut: run the configured shell command directly, no Claude round.
+    `{arg}` in the command is replaced by the shell-quoted text after the command."""
+    line = config.CONFIG["quick_commands"][cmd]
+    if "{arg}" in line:
+        if not arg:
+            return tgapi.send(chat_id, f"Pakai: {cmd} <nama>")
+        line = line.replace("{arg}", shlex.quote(arg))
+    p = subprocess.Popen(line, shell=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, cwd=config.HOME, start_new_session=True)
     try:
         out = p.communicate(timeout=60)[0].strip() or f"(exit {p.returncode})"
@@ -27,7 +33,7 @@ def run_quick(chat_id: str, cmd: str):
 
 
 def menu_keyboard() -> dict:
-    keys = [*config.CONFIG["quick_commands"], "/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/find", "/fleet", "/ro", "/model", "/health"]
+    keys = [k for k, v in config.CONFIG["quick_commands"].items() if "{arg}" not in v] + ["/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/find", "/fleet", "/ro", "/model", "/health"]
     return {"keyboard": [[{"text": k} for k in keys[i:i + 3]] for i in range(0, len(keys), 3)],
             "resize_keyboard": True, "is_persistent": True}
 
@@ -214,7 +220,7 @@ def handle_command(chat_id: str, text: str) -> bool:
     elif cmd == "/menu":
         tgapi.tg_json("sendMessage", {"chat_id": chat_id, "text": "📋", "reply_markup": menu_keyboard()})
     elif cmd in config.CONFIG["quick_commands"]:
-        threading.Thread(target=run_quick, args=(chat_id, cmd), daemon=True).start()
+        threading.Thread(target=run_quick, args=(chat_id, cmd, arg), daemon=True).start()
     elif cmd == "/health":
         tgapi.send(chat_id, stats.health_report())
     elif cmd == "/usage":

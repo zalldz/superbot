@@ -767,6 +767,30 @@ def test_oom_find_queue():
     restore()
 
 
+def test_quick_arg_and_alert_buttons():
+    orig = dict(config.CONFIG["quick_commands"])
+    config.CONFIG["quick_commands"] = {"/echo": "echo hi {arg}", "/disk": "echo x"}
+    sent, real = [], tgapi.send
+    tgapi.send = lambda c, t, reply_to=None: sent.append(t)
+    app.run_quick("1", "/echo", "a; touch /tmp/pwned_sb")
+    app.run_quick("1", "/echo")
+    assert "hi a; touch /tmp/pwned_sb" in sent[0] and not os.path.exists("/tmp/pwned_sb")   # quoted, not executed
+    assert "Pakai" in sent[1]
+    assert [b["text"] for r in app.menu_keyboard()["keyboard"] for b in r][0] == "/disk" and "/echo" not in str(app.menu_keyboard())
+    # alert callbacks: bad / hermes units are refused, nothing is run
+    ran, rs, rc = [], subprocess.run, tgapi.tg
+    subprocess.run = lambda *a, **k: ran.append(a) or rs(["true"], capture_output=True, text=True)
+    tgapi.tg = lambda *a, **k: None
+    cq = {"id": "1"}
+    approval.alert_action(cq, "1", "rs:../x.service"); approval.alert_action(cq, "1", "rs:hermes-gateway.service")
+    approval.alert_action(cq, "1", "log:evil;rm.service")
+    assert not ran and sent[-1].count("❌") + sent[-2].count("⛔") + sent[-3].count("❌") == 3
+    approval.alert_action(cq, "1", "rs:foo.service")
+    assert ran and ran[0][0][:3] == ["systemctl", "--user", "restart"]
+    subprocess.run, tgapi.tg, tgapi.send = rs, rc, real
+    config.CONFIG["quick_commands"] = orig
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.0 — 2026-11-24
+
+- Alert on failed user units now carries inline buttons: 📜 journal / 🔄 restart (user units only, never hermes, unit name validated).
+- `quick_commands` accept `{arg}` (shell-quoted): e.g. `"/svc": "systemctl --user status {arg}"`, `/svc <name>`. Arg-commands are left out of the `/menu` keyboard.
+
 ## 2.8.0 — 2026-11-24
 
 - `bot.py` (1.7k lines) split into the `superbot/` package: config, i18n, richtext, tgapi, workspace, memory,

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import time
 from . import app, config, i18n, tgapi, undo
@@ -67,6 +68,8 @@ def handle_callback(cq: dict):
     msg = cq.get("message") or {}
     chat_id = str((msg.get("chat") or {}).get("id", ""))
     verdict, _, rid = (cq.get("data") or "").partition(":")
+    if verdict == "al" and chat_id == app.owner_chat_id():
+        return alert_action(cq, chat_id, rid)
     if chat_id != app.owner_chat_id() or verdict not in ("ok", "no") or not re.fullmatch(r"[0-9a-f]{12}", rid):
         return
     os.makedirs(config.APPROVALS_DIR, exist_ok=True)
@@ -79,3 +82,25 @@ def handle_callback(cq: dict):
            text=f"{msg.get('text', '')}\n\n{label}")
     except Exception:
         pass
+
+
+def alert_action(cq: dict, chat_id: str, data: str):
+    """Alert buttons: `log:<unit>` shows the journal, `rs:<unit>` restarts a failed *user* unit (never hermes)."""
+    act, _, unit = data.partition(":")
+    ok = act in ("log", "rs") and re.fullmatch(r"[\w@.\-]+\.(service|timer|socket)", unit) and ".." not in unit
+    out = "❌ bad unit"
+    if ok and act == "rs" and "hermes" in unit.lower():
+        out = "⛔ hermes: not mine to touch"
+    elif ok:
+        cmd = (["journalctl", "--user", "-u", unit, "-n", "25", "--no-pager"] if act == "log"
+               else ["systemctl", "--user", "restart", unit])
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            out = (r.stdout + r.stderr).strip()
+            if act == "rs":
+                st = subprocess.run(["systemctl", "--user", "is-active", unit], capture_output=True, text=True).stdout.strip()
+                out = f"{out}\n{unit}: {st}".strip()
+        except Exception as e:
+            out = f"❌ {type(e).__name__}"
+    tgapi.tg("answerCallbackQuery", callback_query_id=cq["id"])
+    tgapi.send(chat_id, f"```\n{tgapi.redact(out or '(empty)')[-3500:]}\n```")
