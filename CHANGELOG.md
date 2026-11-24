@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.1 — 2026-11-24
+
+- Approval message now ends with a 📎 impact line: files/KB hit by `rm`/`mv`/`chmod`…, force-push warning, or new vs overwritten file for Edit/Write. Read-only, best effort, never blocks the prompt.
+- `deploy.sh`: tests run without `SUPERBOT_ROUND`; inside a bot round the restart is deferred 20 s via `systemd-run`. Both branches covered by a test.
+- Measured: `claude -p` with the bot's flags starts in ~2 s (init event); the rest is API time. A persistent process would save ~2 s for hundreds of MB RAM, so it was not built.
+
 ## 2.9.0 — 2026-11-24
 
 - Alert on failed user units now carries inline buttons: 📜 journal / 🔄 restart (user units only, never hermes, unit name validated).

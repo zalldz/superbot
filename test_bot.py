@@ -791,6 +791,49 @@ def test_quick_arg_and_alert_buttons():
     config.CONFIG["quick_commands"] = orig
 
 
+def test_approval_impact():
+    d = "/tmp/test_sb_impact"
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    for i in range(3):
+        open(f"{d}/f{i}", "w").write("x" * 2048)
+    out = approval.impact("Bash", {}, f"sudo rm -rf {d}/f* && echo done")
+    assert "rm: 3 file(s)" in out and "6 KB" in out, out
+    assert "force-push" in approval.impact("Bash", {}, "git push --force origin main")
+    assert approval.impact("Bash", {}, "echo hi") == ""
+    assert approval.impact("Bash", {}, "rm 'unterminated") == ""        # bad quoting never raises
+    assert "overwritten" in approval.impact("Write", {"file_path": f"{d}/f0"}, "")
+    assert approval.impact("Edit", {"file_path": f"{d}/nope"}, "") == "📎 new file"
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def test_deploy_restart_branches():
+    """deploy.sh: inside a bot round the restart is deferred, outside it is direct (stubbed binaries)."""
+    root = "/tmp/test_sb_deploy"
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(f"{root}/bin")
+    os.makedirs(f"{root}/home")
+    for name in ("systemctl", "systemd-run", "rsync"):
+        with open(f"{root}/bin/{name}", "w") as f:
+            f.write(f'#!/bin/sh\necho "{name} $*" >> {root}/calls\n[ "{name}" = systemctl ] && echo active\nexit 0\n')
+        os.chmod(f"{root}/bin/{name}", 0o755)
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy.sh")
+    body = open(src).read().replace("python3 test_bot.py | tail -1", "true").replace("env -u SUPERBOT_ROUND true", "true")
+    body = re.sub(r"^.*test_bot\.py.*$", "true", body, flags=re.M)
+    open(f"{root}/deploy.sh", "w").write(body)
+    base = dict(os.environ, PATH=f"{root}/bin:" + os.environ["PATH"], HOME=f"{root}/home")
+    base.pop("SUPERBOT_ROUND", None)
+    subprocess.run(["bash", f"{root}/deploy.sh"], env=base, capture_output=True, check=True)
+    calls = open(f"{root}/calls").read()
+    assert "systemctl --user restart superbot.service" in calls and "systemd-run" not in calls, calls
+    os.remove(f"{root}/calls")
+    subprocess.run(["bash", f"{root}/deploy.sh"], env=dict(base, SUPERBOT_ROUND="1"), capture_output=True, check=True)
+    calls = open(f"{root}/calls").read()
+    assert "systemd-run --user --on-active=20s" in calls and "systemctl --user restart" in calls, calls
+    assert calls.count("restart superbot") == 1      # only inside the deferred systemd-run, not run directly
+    shutil.rmtree(root, ignore_errors=True)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

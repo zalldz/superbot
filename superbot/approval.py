@@ -1,8 +1,10 @@
 """superbot.approval"""
 import json
 import os
+import glob
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import time
@@ -12,6 +14,63 @@ from . import app, config, i18n, tgapi, undo
 # the owner asked for "finish the job, then report": a blocked step must not end the whole round
 SKIP_STEP = ("Do not retry it or work around it. Skip this step, finish everything else that does not "
              "depend on it, and list the skipped command in your final report so the owner can run it.")
+
+
+DESTRUCTIVE = {"rm", "mv", "chmod", "chown", "shred", "truncate", "rmdir", "dd"}
+
+
+def _size(path: str) -> tuple:
+    """(files, bytes) under path; never raises."""
+    n = b = 0
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            for r, _, fs in os.walk(path):
+                for f in fs:
+                    n += 1
+                    try:
+                        b += os.lstat(os.path.join(r, f)).st_size
+                    except OSError:
+                        pass
+        elif os.path.lexists(path):
+            n, b = 1, os.lstat(path).st_size
+    except OSError:
+        pass
+    return n, b
+
+
+def impact(tool: str, inp: dict, command: str) -> str:
+    """One-line 'what this touches' for the approval message (best effort, read-only)."""
+    try:
+        if tool != "Bash":
+            path = os.path.abspath(inp.get("file_path", ""))
+            if not os.path.exists(path):
+                return "📎 new file"
+            n, b = _size(path)
+            return f"📎 existing file, {b} B" + (" (will be overwritten)" if tool == "Write" else "")
+        lines = []
+        for seg in re.split(r"&&|\|\||;|\|", command):
+            try:
+                words = shlex.split(seg)
+            except ValueError:
+                continue
+            while words and (words[0] in ("sudo", "env") or "=" in words[0]):
+                words = words[1:]
+            if not words:
+                continue
+            if words[0] in DESTRUCTIVE:
+                paths = [os.path.expanduser(w) for w in words[1:] if not w.startswith("-")]
+                n = b = 0
+                for g in paths:
+                    for m in (glob.glob(g) or [g]):
+                        dn, db = _size(m)
+                        n, b = n + dn, b + db
+                if n:
+                    lines.append(f"📎 {words[0]}: {n} file(s), {b / 1024:.0f} KB affected")
+            elif words[0] == "git" and "push" in words and any(w in ("-f", "--force", "--force-with-lease") for w in words):
+                lines.append("📎 git force-push rewrites remote history")
+        return "\n".join(lines)
+    except Exception:
+        return ""
 
 
 def approve_hook(stdin_json: str) -> int:
@@ -43,7 +102,8 @@ def approve_hook(stdin_json: str) -> int:
     os.makedirs(config.APPROVALS_DIR, exist_ok=True)
     try:
         tgapi.tg_json("sendMessage", {
-            "chat_id": owner, "text": f"{i18n._s('approve_ask')}\n\n{tgapi.redact(command)[:3000]}",
+            "chat_id": owner, "text": f"{i18n._s('approve_ask')}\n\n{tgapi.redact(command)[:3000]}"
+                    + (f"\n\n{note}" if (note := impact(tool, inp, command)) else ""),
             "reply_markup": {"inline_keyboard": [[
                 {"text": "✅ Run", "callback_data": f"ok:{rid}"},
                 {"text": "⛔ Deny", "callback_data": f"no:{rid}"}]]}})
