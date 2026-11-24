@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.0 — 2026-11-24
+
+- Documents sent to the bot (docx/xlsx/pptx/pdf/epub/html/csv) are converted to Markdown with Microsoft `markitdown` (own process, 90 s cap) and the model reads the `.md`; on any failure it falls back to the raw file as before. Needs `pip install 'markitdown[docx,xlsx,pptx,pdf]'`.
+
 ## 2.9.1 — 2026-11-24
 
 - Approval message now ends with a 📎 impact line: files/KB hit by `rm`/`mv`/`chmod`…, force-push warning, or new vs overwritten file for Edit/Write. Read-only, best effort, never blocks the prompt.

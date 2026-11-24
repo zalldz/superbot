@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -322,6 +323,14 @@ def handle_update(u: dict):
                           if said else f"The user sent a voice note: {p}\nTranscribe it and respond.", m, o))
             threading.Thread(target=_voice, daemon=True).start()
             return
+        if os.path.splitext(path)[1].lower() in MD_EXT and shutil.which("markitdown"):
+            def _doc(p=path, c=chat_id, m=mid, t=text, o=opts):
+                md = to_markdown(p)
+                note = (f"The user sent a file: {p}\nIt was converted to Markdown: {md} (read that one)." if md
+                        else f"The user sent a file: {p}\nRead it with the appropriate tool, then respond.")
+                runner.JOBS.put(("msg", c, note + (f"\n\nMessage: {t}" if t else ""), m, o))
+            threading.Thread(target=_doc, daemon=True).start()
+            return
         how = ("Transcribe it (e.g. whisper / faster-whisper if installed) and respond to "
                "what was said." if msg.get("voice") or msg.get("audio") or msg.get("video_note")
                else "Read it with the appropriate tool, then respond.")
@@ -329,6 +338,22 @@ def handle_update(u: dict):
     if runner.BUSY.is_set() or not runner.JOBS.empty():
         tgapi.send(chat_id, i18n._s("queued", n=runner.JOBS.qsize() + 1), reply_to=mid)
     runner.JOBS.put(("msg", chat_id, text, mid, opts))
+
+
+MD_EXT = {".docx", ".xlsx", ".pptx", ".pdf", ".epub", ".html", ".htm", ".csv", ".msg"}
+
+
+def to_markdown(path: str, timeout: int = 90) -> str:
+    """Convert an office/PDF file to Markdown with `markitdown` (own process: RAM freed right after).
+    Returns the .md path, or "" on any failure (caller falls back to the raw file)."""
+    out = path + ".md"
+    try:
+        r = subprocess.run(["markitdown", path, "-o", out], capture_output=True, text=True, timeout=timeout)
+        if r.returncode == 0 and os.path.getsize(out) > 0:
+            return out
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
 
 
 def main():

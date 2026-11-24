@@ -27,6 +27,7 @@ from superbot import app, approval, config, i18n, memory, richtext, runner, stat
 import alert_check
 
 REAL_MEMORY_DIR = config.MEMORY_DIR
+REAL_USER_BASE = os.environ.get("PYTHONUSERBASE") or "/home/" + __import__("pwd").getpwuid(os.getuid()).pw_name + "/.local"
 
 
 def _tmp_cfg(tag):
@@ -832,6 +833,18 @@ def test_deploy_restart_branches():
     assert "systemd-run --user --on-active=20s" in calls and "systemctl --user restart" in calls, calls
     assert calls.count("restart superbot") == 1      # only inside the deferred systemd-run, not run directly
     shutil.rmtree(root, ignore_errors=True)
+
+
+def test_to_markdown():
+    d = "/tmp/test_sb_md"
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    os.environ["PYTHONUSERBASE"] = REAL_USER_BASE      # tests run under a fake HOME; markitdown lives in the real ~/.local
+    open(f"{d}/a.html", "w").write("<h1>Judul</h1><p>isi</p>")
+    out = app.to_markdown(f"{d}/a.html")
+    assert out == f"{d}/a.html.md" and "# Judul" in open(out).read()
+    assert app.to_markdown(f"{d}/missing.pdf") == ""        # failure → "" (caller reads the raw file)
+    shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == "__main__":
