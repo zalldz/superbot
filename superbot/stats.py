@@ -148,10 +148,25 @@ def jobs_report(arg: str = "") -> str:
         r = subprocess.run(["journalctl", "--user", "-u", unit, "-n", "15", "--no-pager"],
                            capture_output=True, text=True, timeout=20)
         return f"```\n{tgapi.redact(r.stdout)[-3500:]}\n```"
+    lines = [" ".join(l.split()[:4]) for l in jobs_list()]
+    return ("⚙️ " + "\n".join(lines) + "\n\n/jobs log|stop <unit>") if lines else i18n._s("jobs_none")
+
+
+def jobs_list() -> list[str]:
     r = subprocess.run(["systemctl", "--user", "list-units", "run-*", "--no-legend", "--plain"],
                        capture_output=True, text=True, timeout=20)
-    lines = [" ".join(l.split()[:4]) for l in r.stdout.splitlines() if l.strip()]
-    return ("⚙️ " + "\n".join(lines) + "\n\n/jobs log|stop <unit>") if lines else i18n._s("jobs_none")
+    return [l for l in r.stdout.splitlines() if l.strip()]
+
+
+def jobs_keyboard() -> dict | None:
+    """One row per running job: 📜 log / ⏹ stop (callback data ≤ 64 bytes)."""
+    rows = []
+    for l in jobs_list()[:8]:
+        unit = l.split()[0]
+        if re.fullmatch(r"run-[\w@.:-]+\.(service|timer)", unit) and len(unit) < 55:
+            rows.append([{"text": f"📜 {unit[4:20]}", "callback_data": f"jb:l:{unit}"},
+                         {"text": "⏹", "callback_data": f"jb:s:{unit}"}])
+    return {"inline_keyboard": rows} if rows else None
 
 
 def morning_digest(chat_id: str):

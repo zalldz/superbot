@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 import time
-from . import app, config, i18n, tgapi, undo
+from . import app, config, i18n, runner, stats, tgapi, undo
 
 
 # the owner asked for "finish the job, then report": a blocked step must not end the whole round
@@ -130,6 +130,8 @@ def handle_callback(cq: dict):
     verdict, _, rid = (cq.get("data") or "").partition(":")
     if verdict == "al" and chat_id == app.owner_chat_id():
         return alert_action(cq, chat_id, rid)
+    if verdict in ("st", "mo", "jb") and chat_id == app.owner_chat_id():
+        return ui_action(cq, chat_id, verdict, rid)
     if chat_id != app.owner_chat_id() or verdict not in ("ok", "no") or not re.fullmatch(r"[0-9a-f]{12}", rid):
         return
     os.makedirs(config.APPROVALS_DIR, exist_ok=True)
@@ -142,6 +144,27 @@ def handle_callback(cq: dict):
            text=f"{msg.get('text', '')}\n\n{label}")
     except Exception:
         pass
+
+
+def ui_action(cq: dict, chat_id: str, verdict: str, data: str):
+    """Convenience buttons: `st` stop the running round, `mo:<key>` full text of a collapsed answer,
+    `jb:l|s:<unit>` log / stop of a background job."""
+    msg = cq.get("message") or {}
+    note = ""
+    if verdict == "st":
+        note = i18n._s("stopped") if runner.stop_current() else i18n._s("nothing_running")
+    tgapi.tg("answerCallbackQuery", callback_query_id=cq["id"], text=note)
+    if verdict == "mo":
+        full = tgapi.more_text(data)
+        tgapi.send(chat_id, full or i18n._s("more_gone"), reply_to=msg.get("message_id"))
+        try:
+            tgapi.tg_json("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg["message_id"],
+                                                     "reply_markup": {"inline_keyboard": []}})
+        except Exception:
+            pass
+    elif verdict == "jb":
+        act, _, unit = data.partition(":")
+        tgapi.send(chat_id, stats.jobs_report(f"{'log' if act == 'l' else 'stop'} {unit}"))
 
 
 def alert_action(cq: dict, chat_id: str, data: str):

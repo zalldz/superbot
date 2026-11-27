@@ -8,6 +8,16 @@ STRINGS = {
                    "Hey! I'm {name} — ask me anything, send photos too 🤖\n"
                    "Start a message with ! for the heavy model; reply to an old answer to continue that task.\n"
                    "Commands: /new (fresh session) · /stop · /model · /brain · /forget <name> · /id · /health · /usage · /cost · /undo · /diff · /jobs · /ro",
+        "help": "🤖 *Commands*\n"
+                "*Chat*: just type · `!msg` heavy model · reply to an old answer = continue it\n"
+                "*Session*: /new fresh · /stop (/cancel) · /model · /ro read-only · /undo · /diff\n"
+                "*Memory*: /brain · /find <word> · /forget <name>\n"
+                "*Server*: /health · /jobs · /fleet · quick commands in /menu\n"
+                "*Usage*: /usage · /cost · /id\n"
+                "Send photos, files or voice notes too.",
+        "more_gone": "(full text no longer available)",
+        "stop_btn": "⛔ Stop",
+        "more_btn": "📖 Show all",
         "has_owner": "This bot already has an owner 👋",
         "pairing_hint": "🔒 First run: send me the pairing code shown by the installer\n"
                         "(or `cat ~/.config/superbot/pairing`)\n"
@@ -56,6 +66,16 @@ STRINGS = {
                    "Halo! Aku {name} — tanya apa aja, kirim foto juga bisa 🤖\n"
                    "Awali pesan dengan ! untuk model berat; reply jawaban lama untuk melanjutkan tugas itu.\n"
                    "Command: /new (session baru) · /stop · /model · /brain · /forget <nama> · /id · /health · /usage · /cost · /undo · /diff · /jobs · /ro",
+        "help": "🤖 *Perintah*\n"
+                "*Chat*: ketik aja · `!pesan` model berat · reply jawaban lama = lanjutkan tugas itu\n"
+                "*Sesi*: /new baru · /stop (/cancel) · /model · /ro read-only · /undo · /diff\n"
+                "*Memori*: /brain · /find <kata> · /forget <nama>\n"
+                "*Server*: /health · /jobs · /fleet · pintasan di /menu\n"
+                "*Pemakaian*: /usage · /cost · /id\n"
+                "Foto, file, dan voice note juga bisa.",
+        "more_gone": "(teks lengkap sudah tidak tersimpan)",
+        "stop_btn": "⛔ Stop",
+        "more_btn": "📖 Selengkapnya",
         "has_owner": "Bot sudah punya owner 👋",
         "pairing_hint": "🔒 Pertama kali: kirim kode pairing dari installer\n"
                         "(atau `cat ~/.config/superbot/pairing`)\n"

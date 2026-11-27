@@ -105,6 +105,7 @@ DEFAULT_CONFIG = {
     "claude_args": [],            # extra claude CLI flags. Lean preset (≈ -55% tokens per message):
                                   # ["--setting-sources", "local", "--strict-mcp-config",
                                   #  "--disable-slash-commands"]  (+ "--mcp-config", "file.json" to keep some MCP)
+    "collapse_chars": 1800,       # answers longer than this: short preview + 📖 button for the rest (0 = off)
     "progress": True,             # live "🔧 Bash: …" status while Claude works
     "rotate_tokens": 60000,       # context above this → reflect + start a fresh session
     "idle_hours": 8,              # idle longer than this → reflect + fresh session on next message
@@ -216,3 +217,5 @@ SENT_FILE = f"{CFG_DIR}/sent.json"           # bot message id → its text (Tele
 
 
 SENT_KEEP = 150
+MORE_FILE = f"{CFG_DIR}/more.json"          # full text behind "📖 Selengkapnya" previews
+MORE_KEEP = 20

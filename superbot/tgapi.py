@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import secrets
 import time
 import urllib.parse
 import urllib.request
@@ -101,7 +102,56 @@ def send_document(chat_id: str, filename: str, content: str):
         return json.load(r)
 
 
-def deliver(chat_id: str, reply: str, reply_to: int | None = None) -> list[int]:
+def preview(text: str, limit: int = 900) -> str:
+    """Head of a long answer, cut at a paragraph/line boundary, code fences closed."""
+    cut = text[:limit]
+    for sep in ("\n\n", "\n", " "):
+        i = cut.rfind(sep)
+        if i > limit // 3:
+            cut = cut[:i]
+            break
+    if cut.count("```") % 2:
+        cut += "\n```"
+    return cut.rstrip() + "\n\n…"
+
+
+def _more_store(full: str) -> str:
+    try:
+        d = json.load(open(config.MORE_FILE))
+    except Exception:
+        d = {}
+    key = secrets.token_hex(4)
+    d[key] = full
+    d = dict(list(d.items())[-config.MORE_KEEP:])
+    with open(config.MORE_FILE + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(config.MORE_FILE + ".tmp", config.MORE_FILE)
+    return key
+
+
+def more_text(key: str) -> str:
+    try:
+        return json.load(open(config.MORE_FILE)).get(key, "")
+    except Exception:
+        return ""
+
+
+def send_collapsed(chat_id: str, reply: str, reply_to: int | None = None) -> list[int]:
+    """Short preview + a button that sends the rest; the full text stays reply-quotable."""
+    from . import i18n
+    key = _more_store(redact(reply))
+    head = redact(preview(reply))
+    kb = json.dumps({"inline_keyboard": [[{"text": i18n._s("more_btn"), "callback_data": f"mo:{key}"}]]})
+    base = dict(chat_id=chat_id, reply_markup=kb, reply_to_message_id=reply_to or "")
+    try:
+        mids = _mid(tg("sendMessage", text=richtext.md_to_html(head), parse_mode="HTML", **base))
+    except Exception:
+        mids = _mid(tg("sendMessage", text=head, **base))
+    remember_text(mids, redact(reply))
+    return mids
+
+
+def deliver(chat_id: str, reply: str, reply_to: int | None = None, collapse: bool = False) -> list[int]:
     """Send an answer (long ones also as a file); returns the message ids sent."""
     if len(reply) > config.DOC_LIMIT:
         mids = send(chat_id, reply[:1000] + "\n\n…(truncated — full answer attached) 📄", reply_to=reply_to)
@@ -110,7 +160,28 @@ def deliver(chat_id: str, reply: str, reply_to: int | None = None) -> list[int]:
         except Exception as e:
             print(f"doc error: {e}", flush=True)
         return mids
+    limit = config.CONFIG["collapse_chars"]
+    if collapse and limit and len(reply) > limit:
+        try:
+            return send_collapsed(chat_id, reply, reply_to)
+        except Exception as e:
+            print(f"collapse fallback: {e}", flush=True)
     return send(chat_id, reply, reply_to=reply_to)
+
+
+COMMANDS = [("help", "daftar perintah"), ("new", "sesi baru"), ("stop", "hentikan tugas"),
+            ("model", "ganti model"), ("ro", "mode baca-saja"), ("undo", "batalkan edit terakhir"),
+            ("diff", "lihat edit terakhir"), ("brain", "indeks memori"), ("find", "cari memori/riwayat"),
+            ("health", "cek server"), ("jobs", "job latar belakang"), ("usage", "pemakaian"),
+            ("cost", "biaya"), ("menu", "tombol pintasan"), ("id", "info sesi")]
+
+
+def set_commands():
+    """Register the command list so Telegram autocompletes `/`. Best effort."""
+    try:
+        tg_json("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
+    except Exception as e:
+        print(f"setMyCommands: {e}", flush=True)
 
 
 def download_photo(msg: dict) -> str | None:

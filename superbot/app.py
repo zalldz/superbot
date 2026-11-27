@@ -34,7 +34,7 @@ def run_quick(chat_id: str, cmd: str, arg: str = ""):
 
 
 def menu_keyboard() -> dict:
-    keys = [k for k, v in config.CONFIG["quick_commands"].items() if "{arg}" not in v] + ["/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/find", "/fleet", "/ro", "/model", "/health"]
+    keys = [k for k, v in config.CONFIG["quick_commands"].items() if "{arg}" not in v] + ["/help", "/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/find", "/fleet", "/ro", "/model", "/health"]
     return {"keyboard": [[{"text": k} for k in keys[i:i + 3]] for i in range(0, len(keys), 3)],
             "resize_keyboard": True, "is_persistent": True}
 
@@ -218,6 +218,8 @@ def handle_command(chat_id: str, text: str) -> bool:
             tgapi.send(chat_id, i18n._s("forget_usage"))
         else:
             tgapi.send(chat_id, i18n._s("forgot", name=arg) if workspace.forget(arg) else i18n._s("not_found", name=arg))
+    elif cmd == "/help":
+        tgapi.send(chat_id, i18n._s("help"))
     elif cmd == "/menu":
         tgapi.tg_json("sendMessage", {"chat_id": chat_id, "text": "📋", "reply_markup": menu_keyboard()})
     elif cmd in config.CONFIG["quick_commands"]:
@@ -233,7 +235,13 @@ def handle_command(chat_id: str, text: str) -> bool:
     elif cmd == "/diff":
         tgapi.send(chat_id, undo.diff_last())
     elif cmd == "/jobs":
-        threading.Thread(target=lambda: tgapi.send(chat_id, stats.jobs_report(arg)), daemon=True).start()
+        def _jobs():
+            kb = None if arg else stats.jobs_keyboard()
+            if kb:
+                tgapi.tg_json("sendMessage", {"chat_id": chat_id, "text": tgapi.redact(stats.jobs_report()), "reply_markup": kb})
+            else:
+                tgapi.send(chat_id, stats.jobs_report(arg))
+        threading.Thread(target=_jobs, daemon=True).start()
     elif cmd == "/find":
         threading.Thread(target=lambda: tgapi.send(chat_id, find_report(arg)), daemon=True).start()
     elif cmd == "/fleet":
@@ -370,6 +378,7 @@ def main():
         pairing_code()   # print it early so it's visible in the journal
     workspace.seed_workspace()
     memory.reindex()
+    tgapi.set_commands()
     threading.Thread(target=_heartbeat, daemon=True).start()
     threading.Thread(target=runner.worker, daemon=True).start()
     threading.Thread(target=stats.digest_loop, daemon=True).start()

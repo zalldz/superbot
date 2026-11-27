@@ -50,19 +50,20 @@ class Progress:
     """One status message, edited (throttled) as Claude calls tools, deleted at the end."""
 
     def __init__(self, chat_id: str):
-        self.chat_id, self.mid, self.last, self.lines = chat_id, None, 0.0, []
+        self.chat_id, self.mid, self.last, self.lines, self.t0 = chat_id, None, 0.0, [], time.time()
 
     def update(self, label: str):
         self.lines = (self.lines + [label])[-5:]
         if time.time() - self.last < 2.5:
             return
         self.last = time.time()
-        txt = "⏳ " + "\n".join(self.lines)
+        txt = f"⏳ {int(time.time() - self.t0)}s\n" + "\n".join(self.lines)
+        kb = json.dumps({"inline_keyboard": [[{"text": i18n._s("stop_btn"), "callback_data": "st:1"}]]})
         try:
             if self.mid:
-                tgapi.tg("editMessageText", chat_id=self.chat_id, message_id=self.mid, text=txt)
+                tgapi.tg("editMessageText", chat_id=self.chat_id, message_id=self.mid, text=txt, reply_markup=kb)
             else:
-                self.mid = tgapi.tg("sendMessage", chat_id=self.chat_id, text=txt,
+                self.mid = tgapi.tg("sendMessage", chat_id=self.chat_id, text=txt, reply_markup=kb,
                               disable_notification="true")["result"]["message_id"]
         except Exception:
             pass
@@ -315,7 +316,7 @@ def handle_job(job: tuple):
                 rotate()
             reply, sid, ok = run_claude(text, chat_id=chat_id, model=pick_model(opts.get("heavy", False)),
                                         thread=thread)
-            remember_thread(tgapi.deliver(chat_id, reply, mid), sid)
+            remember_thread(tgapi.deliver(chat_id, reply, mid, collapse=True), sid)
         finally:                            # 👍 done / 💔 failed, stopped or crashed — before any rotation
             for m in mids:
                 tgapi.react(chat_id, m, tgapi.DONE if ok else tgapi.FAILED)

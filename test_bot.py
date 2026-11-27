@@ -847,6 +847,59 @@ def test_to_markdown():
     shutil.rmtree(d, ignore_errors=True)
 
 
+def test_ux_help_collapse_buttons():
+    d = _tmp_cfg("ux")
+    restore = _workspace(d)
+    config.MORE_FILE = f"{d}/more.json"
+    # preview: cut at a boundary, code fence closed, shorter than the original
+    long = "para satu\n\n" + "```\n" + "x\n" * 600 + "```\n\nakhir"
+    pv = tgapi.preview(long)
+    assert len(pv) < 1000 and pv.count("```") % 2 == 0 and pv.endswith("…")
+    sent, orig_tg, orig_send = [], tgapi.tg, tgapi.send
+    tgapi.tg = lambda method, **kw: (sent.append((method, kw)), {"result": {"message_id": 77}})[1]
+    tgapi.send = lambda chat, text, reply_to=None: (sent.append(("send", text)), [5])[1]
+    config.CONFIG["collapse_chars"] = 100
+    reply = "kalimat panjang. " * 30                                   # 510 chars > 100, < DOC_LIMIT
+    assert tgapi.deliver("1", reply, 9, collapse=True) == [77]
+    m, kw = sent[-1]
+    assert m == "sendMessage" and "mo:" in kw["reply_markup"] and "…" in kw["text"]
+    key = json.loads(kw["reply_markup"])["inline_keyboard"][0][0]["callback_data"][3:]
+    assert tgapi.more_text(key) == reply.strip() or tgapi.more_text(key) == reply
+    sent.clear()
+    assert tgapi.deliver("1", reply, 9) == [5] and sent[-1][0] == "send"   # no collapse unless asked (--send/--ask)
+    config.CONFIG["collapse_chars"] = 0
+    sent.clear()
+    tgapi.deliver("1", reply, 9, collapse=True)
+    assert sent[-1][0] == "send"                                          # 0 = off
+    # buttons: more / stop / jobs
+    config.CONFIG["collapse_chars"] = 100
+    owner = app.owner_chat_id
+    app.owner_chat_id = lambda: "1"
+    cq = {"id": "c", "message": {"chat": {"id": 1}, "message_id": 40}, "data": f"mo:{key}"}
+    sent.clear()
+    approval.handle_callback(cq)
+    assert ("send", reply) in sent or any(x[0] == "send" and x[1].startswith("kalimat") for x in sent)
+    sent.clear()
+    approval.handle_callback(dict(cq, data="st:1"))
+    assert any(x[0] == "answerCallbackQuery" for x in sent)
+    orig_jobs, orig_rep = stats.jobs_list, stats.jobs_report
+    stats.jobs_list = lambda: ["run-p1-i2.service loaded active running x", "other.service"]
+    kb = stats.jobs_keyboard()
+    assert kb["inline_keyboard"][0][0]["callback_data"] == "jb:l:run-p1-i2.service" and len(kb["inline_keyboard"]) == 1
+    stats.jobs_report = lambda a="": "REPORT " + a
+    sent.clear()
+    approval.handle_callback(dict(cq, data="jb:s:run-p1-i2.service"))
+    assert ("send", "REPORT stop run-p1-i2.service") in sent
+    stats.jobs_list, stats.jobs_report = orig_jobs, orig_rep
+    # /help and the Telegram command list
+    sent.clear()
+    assert app.handle_command("1", "/help") and "/new" in sent[-1][1]
+    app.owner_chat_id = owner
+    tgapi.tg, tgapi.send = orig_tg, orig_send
+    config.CONFIG["collapse_chars"] = 1800
+    restore()
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

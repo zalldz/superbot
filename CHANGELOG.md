@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.0 — 2026-11-27
+
+Ease of use, no extra RAM and no AI tokens:
+- `/help`: one-screen grouped command list; commands are also registered with Telegram (`setMyCommands`) so `/` autocompletes.
+- Progress message now shows elapsed seconds and a ⛔ Stop button (same as `/stop`).
+- Long answers (> `collapse_chars`, default 1800, 0 = off) arrive as a short preview + 📖 button that sends the rest. Full text stays reply-quotable; `--send`/`--ask` are never collapsed. Answers over 3500 chars still attach a file.
+- `/jobs` shows 📜 log / ⏹ stop buttons per background job.
+- Not built: local TTS (no engine on the box, RAM) and memory sync across devices (`/fleet` stays read-only).
+
 ## 2.10.0 — 2026-11-24
 
 - Documents sent to the bot (docx/xlsx/pptx/pdf/epub/html/csv) are converted to Markdown with Microsoft `markitdown` (own process, 90 s cap) and the model reads the `.md`; on any failure it falls back to the raw file as before. Needs `pip install 'markitdown[docx,xlsx,pptx,pdf]'`.
