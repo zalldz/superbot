@@ -23,8 +23,8 @@ def run_quick(chat_id: str, cmd: str, arg: str = ""):
         if not arg:
             return tgapi.send(chat_id, f"Pakai: {cmd} <nama>")
         line = line.replace("{arg}", shlex.quote(arg))
-    p = subprocess.Popen(line, shell=True, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True, cwd=config.HOME, start_new_session=True)
+    p = subprocess.Popen(line, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         cwd=config.HOME, env=config.ENV, start_new_session=True)   # ENV: ~/.local/bin on PATH
     try:
         out = p.communicate(timeout=60)[0].strip() or f"(exit {p.returncode})"
     except subprocess.TimeoutExpired:
@@ -331,7 +331,7 @@ def handle_update(u: dict):
                           if said else f"The user sent a voice note: {p}\nTranscribe it and respond.", m, o))
             threading.Thread(target=_voice, daemon=True).start()
             return
-        if os.path.splitext(path)[1].lower() in MD_EXT and shutil.which("markitdown"):
+        if os.path.splitext(path)[1].lower() in MD_EXT and markitdown_bin():
             def _doc(p=path, c=chat_id, m=mid, t=text, o=opts):
                 md = to_markdown(p)
                 note = (f"The user sent a file: {p}\nIt was converted to Markdown: {md} (read that one)." if md
@@ -351,12 +351,18 @@ def handle_update(u: dict):
 MD_EXT = {".docx", ".xlsx", ".pptx", ".pdf", ".epub", ".html", ".htm", ".csv", ".msg"}
 
 
+def markitdown_bin() -> str:
+    """markitdown lives in ~/.local/bin, which the systemd service PATH lacks: look it up on config.ENV's PATH."""
+    return shutil.which("markitdown", path=config.ENV.get("PATH")) or ""
+
+
 def to_markdown(path: str, timeout: int = 90) -> str:
     """Convert an office/PDF file to Markdown with `markitdown` (own process: RAM freed right after).
     Returns the .md path, or "" on any failure (caller falls back to the raw file)."""
     out = path + ".md"
     try:
-        r = subprocess.run(["markitdown", path, "-o", out], capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run([markitdown_bin() or "markitdown", path, "-o", out], capture_output=True, text=True,
+                           timeout=timeout, env=config.ENV)
         if r.returncode == 0 and os.path.getsize(out) > 0:
             return out
     except (OSError, subprocess.SubprocessError):

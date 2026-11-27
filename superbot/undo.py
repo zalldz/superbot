@@ -28,7 +28,7 @@ def snapshot(path: str):
     if os.path.isfile(path) and os.path.getsize(path) < 5_000_000:
         bak = f"b{len(items)}"
         shutil.copy2(path, f"{d}/{bak}")
-    items.append({"path": path, "bak": bak})
+    items.append({"path": path, "bak": bak, "existed": os.path.lexists(path)})
     json.dump(items, open(man, "w"))
     rounds = sorted(os.listdir(config.UNDO_DIR))
     for old in rounds[:-config.CONFIG["undo_keep"]]:
@@ -37,12 +37,16 @@ def snapshot(path: str):
 
 def last_round() -> tuple[str, list]:
     try:
-        for rnd in sorted(os.listdir(config.UNDO_DIR), reverse=True):
+        rounds = sorted(os.listdir(config.UNDO_DIR), reverse=True)
+    except OSError:
+        return "", []
+    for rnd in rounds:
+        try:
             items = json.load(open(f"{config.UNDO_DIR}/{rnd}/manifest.json"))
-            if items:
-                return rnd, items
-    except (OSError, ValueError):
-        pass
+        except (OSError, ValueError):
+            continue                            # half-written round: look further back
+        if items:
+            return rnd, items
     return "", []
 
 
@@ -50,13 +54,19 @@ def undo_last() -> str:
     rnd, items = last_round()
     if not items:
         return i18n._s("undo_none")
+    done, kept = [], []
     for it in items:
         if it["bak"]:
             shutil.copy2(f"{config.UNDO_DIR}/{rnd}/{it['bak']}", it["path"])
+            done.append(it["path"])
+        elif it.get("existed", True):
+            kept.append(it["path"])             # existed but too big to snapshot: never delete it
         elif os.path.exists(it["path"]):
             os.remove(it["path"])               # file did not exist before the round
+            done.append(it["path"])
     shutil.rmtree(f"{config.UNDO_DIR}/{rnd}", ignore_errors=True)
-    return i18n._s("undo_done", n=len(items), files="\n".join(f"`{i['path']}`" for i in items))
+    out = i18n._s("undo_done", n=len(done), files="\n".join(f"`{p}`" for p in done))
+    return out + ("\n⚠️ " + "\n".join(f"`{p}` (no snapshot, left as is)" for p in kept) if kept else "")
 
 
 def diff_last() -> str:

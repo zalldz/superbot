@@ -325,6 +325,27 @@ def test_jobs_list_filters_mounts():
         stats.subprocess.run = orig
 
 
+def test_service_path_tools():
+    """systemd's PATH lacks ~/.local/bin: quick commands and markitdown must use config.ENV's PATH."""
+    d = _tmp_cfg("pathtool")
+    os.makedirs(f"{d}/bin")
+    with open(f"{d}/bin/markitdown", "w") as fh:
+        fh.write("#!/bin/sh\necho ok\n")
+    os.chmod(f"{d}/bin/markitdown", 0o755)
+    orig_env, orig_q, orig_send = dict(config.ENV), dict(config.CONFIG["quick_commands"]), tgapi.send
+    sent = []
+    try:
+        config.ENV["PATH"] = f"{d}/bin:/usr/bin:/bin"
+        assert app.markitdown_bin() == f"{d}/bin/markitdown"
+        config.CONFIG["quick_commands"] = {"/mk": "markitdown"}
+        tgapi.send = lambda c, t, *a, **k: sent.append(t)
+        app.run_quick("42", "/mk")
+        assert "ok" in sent[0]
+    finally:
+        config.ENV.clear(); config.ENV.update(orig_env)
+        config.CONFIG["quick_commands"], tgapi.send = orig_q, orig_send
+
+
 def test_announce_online():
     sent = []
     orig = (tgapi.send, app.owner_chat_id)
@@ -384,10 +405,10 @@ def test_usage_report_and_rotation():
     assert "$0.5000" in rep                                # hari ini & 7 hari
     assert "$1.5000" in rep                                # total
     assert "2 turns · 1m 00s" in rep and "12 turns · 1h 01m" in rep
-    config.USAGE_MAX_BYTES = 10                               # rotasi: reset jadi satu baris
+    config.USAGE_MAX_BYTES = 10                               # rotasi: separuh terbaru + baris baru
     stats.log_usage({"total_cost_usd": 0.1}, "s2")
     left = open(config.USAGE_FILE).read()
-    assert left.count("\n") == 1 and '"s2"' in left
+    assert left.count("\n") == 2 and '"old"' in left and '"s1"' not in left and '"s2"' in left
     config.USAGE_MAX_BYTES = 1024 * 1024
     stats.log_usage({"total_cost_usd": 0.1, "usage": {"input_tokens": 1500, "output_tokens": 500}},
                   "s3", priced=False)                       # 3rd-party: $ ignored, tokens counted
@@ -765,6 +786,22 @@ def test_undo_diff_stop_cost_ro():
     undo.undo_last()
     assert open(f).read() == "old\n" and not os.path.exists(new)
     assert undo.undo_last() == i18n._s("undo_none")
+    # a file too big to snapshot existed before the round: /undo must leave it, never delete it
+    big = d + "/big.bin"
+    with open(big, "wb") as fh:
+        fh.truncate(6_000_000)
+    os.environ["SUPERBOT_ROUND"] = "1001"
+    assert hook(big) == 0
+    out = undo.undo_last()
+    assert os.path.exists(big) and "no snapshot" in out
+    os.remove(big)
+    # a half-written newer round must not hide an older good one
+    os.environ["SUPERBOT_ROUND"] = "1002"
+    assert hook(f) == 0
+    os.makedirs(d + "/u/1003")
+    assert undo.last_round()[0] == "1002"
+    undo.undo_last()
+    os.environ["SUPERBOT_ROUND"] = "1000"
     # confirm_paths gate
     config.CONFIG["confirm_paths"] = [r"/\.ssh/"]
     config.CONFIG["confirm_timeout"] = 0
@@ -900,6 +937,7 @@ def test_to_markdown():
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
     os.environ["PYTHONUSERBASE"] = REAL_USER_BASE      # tests run under a fake HOME; markitdown lives in the real ~/.local
+    config.ENV["PYTHONUSERBASE"] = REAL_USER_BASE      # to_markdown runs with config.ENV
     open(f"{d}/a.html", "w").write("<h1>Judul</h1><p>isi</p>")
     out = app.to_markdown(f"{d}/a.html")
     assert out == f"{d}/a.html.md" and "# Judul" in open(out).read()

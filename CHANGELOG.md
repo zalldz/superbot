@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.3 — 2026-11-27
+
+Audit fixes:
+- Documents → Markdown (2.10.0) and quick commands such as `/pm2` never worked under systemd: its PATH lacks `~/.local/bin`, where `markitdown` and `pm2` live. `config.ENV` now puts `~/.local/bin` first and keeps the inherited PATH; quick commands and markitdown run with it.
+- `/undo` could delete a file that existed before the round but was too big to snapshot (> 5 MB). Such files are now left alone and listed. A half-written undo round no longer hides older ones.
+- `usage.jsonl` over 1 MB keeps its newest half instead of being wiped (`/cost` and the daily budget kept their history).
+- `/health`: healthy checks say "ok" instead of a dangling "unit gagal: ".
+- A failed `claude` launch no longer leaves an endless "typing…" thread.
+
 ## 2.11.2 — 2026-11-27
 
 - On every start the bot messages the owner "🟢 Superbot online lagi" (max once per 60 s, so a crash loop doesn't spam).

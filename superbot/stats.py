@@ -28,8 +28,11 @@ def log_usage(d: dict, session_id: str, priced: bool = True):
     line = json.dumps(entry) + "\n"
     try:
         if os.path.exists(config.USAGE_FILE) and os.path.getsize(config.USAGE_FILE) > config.USAGE_MAX_BYTES:
-            with open(config.USAGE_FILE, "w") as f:      # simple rotation: reset
-                f.write(line)
+            with open(config.USAGE_FILE) as f:           # rotation: keep the newest half (cost/budget history)
+                lines = f.readlines()
+            with open(config.USAGE_FILE + ".tmp", "w") as f:
+                f.writelines(lines[len(lines) // 2:] + [line])
+            os.replace(config.USAGE_FILE + ".tmp", config.USAGE_FILE)
         else:
             with open(config.USAGE_FILE, "a") as f:
                 f.write(line)

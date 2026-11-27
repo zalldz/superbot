@@ -151,7 +151,9 @@ MEMORY_DIR = os.path.expanduser(CONFIG["memory_dir"]) or f"{CFG_DIR}/memory"
 MEMORY_INDEX = f"{MEMORY_DIR}/MEMORY.md"
 
 
-ENV = dict(os.environ, PATH=f"{HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin")
+# ~/.local/bin first (claude, markitdown, pm2 live there; systemd's PATH lacks it), then the inherited PATH
+_PATH = f"{HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin:{os.environ.get('PATH', '')}"
+ENV = dict(os.environ, PATH=":".join(p for p in dict.fromkeys(_PATH.split(":")) if p))
 
 
 # vars Claude Code reads: auth/endpoint/model (ANTHROPIC_*), CLAUDE_CODE_*, API_TIMEOUT_MS, DISABLE_*

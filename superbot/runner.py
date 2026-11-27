@@ -188,9 +188,13 @@ def run_claude(text: str, chat_id: str = "", model: str = "", ephemeral: bool = 
     prog = Progress(chat_id) if chat_id and config.CONFIG["progress"] else None
     result, raw, ctx = None, [], 0
     with claude_slot():
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, cwd=config.HOME, env=env,
-                                start_new_session=True)   # own process group: /stop kills tool children too
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, cwd=config.HOME, env=env,
+                                    start_new_session=True)   # own process group: /stop kills tool children too
+        except OSError:
+            stop_typing.set()                                 # e.g. claude missing: no endless "typing…"
+            raise
         if not ephemeral:
             CURRENT["proc"] = proc
         peak = [0]

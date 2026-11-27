@@ -48,7 +48,7 @@ def check_disk() -> tuple[bool, str]:
         pct = int(parts[4].rstrip("%"))
         if pct >= DISK_PCT:
             bad.append(f"{parts[5]} {parts[4]} ({parts[2]}/{parts[1]})")
-    return (not bad), ("disk ≥" if bad else "") + f"{DISK_PCT}%: " + ", ".join(bad)
+    return (not bad), (f"disk ≥{DISK_PCT}%: " + ", ".join(bad)) if bad else "ok"
 
 
 FAILED_USER: list[str] = []     # user-scope failed units of this run → buttons on the alert
@@ -65,14 +65,14 @@ def check_units() -> tuple[bool, str]:
                 fails.append(name)
                 if "--user" in scope:
                     FAILED_USER.append(name)
-    return (not fails), "unit gagal: " + ", ".join(fails)
+    return (not fails), ("unit gagal: " + ", ".join(fails)) if fails else "ok"
 
 
 def check_docker() -> tuple[bool, str]:
     out = _sh(["docker", "ps", "-a", "--filter", "restart=always",
                "--format", "{{.Names}}|{{.State}}"])
     dead = [n for n, s in (l.split("|") for l in out.splitlines() if "|" in l) if s != "running"]
-    return (not dead), "container mati: " + ", ".join(dead)
+    return (not dead), ("container mati: " + ", ".join(dead)) if dead else "ok"
 
 
 def check_bot() -> tuple[bool, str]:
