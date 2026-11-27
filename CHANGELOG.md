@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.2 — 2026-11-27
+
+- On every start the bot messages the owner "🟢 Superbot online lagi" (max once per 60 s, so a crash loop doesn't spam).
+
 ## 2.11.1 — 2026-11-27
 
 - `/jobs` no longer lists system mounts (`run-docker-netns-*`, `run-user-*`); only real `.service`/`.timer` jobs.

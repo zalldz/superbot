@@ -325,6 +325,18 @@ def test_jobs_list_filters_mounts():
         stats.subprocess.run = orig
 
 
+def test_announce_online():
+    sent = []
+    orig = (tgapi.send, app.owner_chat_id)
+    tgapi.send = lambda c, t, *a, **k: sent.append((c, t))
+    app.owner_chat_id = lambda: "42"
+    config.update_state(online_ts=0)
+    app.announce_online()
+    app.announce_online()                       # within 60 s → no repeat
+    tgapi.send, app.owner_chat_id = orig
+    assert sent == [("42", "🟢 Superbot online lagi")]
+
+
 class _Resp:
     def __init__(self, data):
         self._d = data

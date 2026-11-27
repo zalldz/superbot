@@ -364,6 +364,15 @@ def to_markdown(path: str, timeout: int = 90) -> str:
     return ""
 
 
+def announce_online():
+    """Tell the owner the bot is (back) up, so they need not poll. Max once per 60 s (crash-loop guard)."""
+    owner = owner_chat_id()
+    if not owner or time.time() - config.load_state().get("online_ts", 0) < 60:
+        return
+    config.update_state(online_ts=time.time())
+    tgapi.send(owner, "🟢 Superbot online lagi")
+
+
 def main():
     if cli(sys.argv[1:]):
         return
@@ -379,6 +388,7 @@ def main():
     workspace.seed_workspace()
     memory.reindex()
     tgapi.set_commands()
+    announce_online()
     threading.Thread(target=_heartbeat, daemon=True).start()
     threading.Thread(target=runner.worker, daemon=True).start()
     threading.Thread(target=stats.digest_loop, daemon=True).start()
