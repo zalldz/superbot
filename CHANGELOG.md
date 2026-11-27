@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.1 — 2026-11-27
+
+- `/jobs` no longer lists system mounts (`run-docker-netns-*`, `run-user-*`); only real `.service`/`.timer` jobs.
+- `alert_check`: a hung bot (heartbeat stale > 10 min; the heartbeat is its own thread) is now restarted automatically, at most once per 30 min, and the alert says so.
 ## 2.11.0 — 2026-11-27
 
 Ease of use, no extra RAM and no AI tokens:

@@ -155,7 +155,8 @@ def jobs_report(arg: str = "") -> str:
 def jobs_list() -> list[str]:
     r = subprocess.run(["systemctl", "--user", "list-units", "run-*", "--no-legend", "--plain"],
                        capture_output=True, text=True, timeout=20)
-    return [l for l in r.stdout.splitlines() if l.strip()]
+    return [l for l in r.stdout.splitlines()
+            if re.fullmatch(r"run-[\w@.:-]+\.(service|timer)", (l.split() or [""])[0])]
 
 
 def jobs_keyboard() -> dict | None:

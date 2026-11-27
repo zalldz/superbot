@@ -280,6 +280,51 @@ def test_alert_parsers():
     alert_check._sh = orig
 
 
+def test_alert_auto_restart():
+    tmp = "/tmp/test_superbot_alert2.json"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    orig = (alert_check.STATE_FILE, alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE,
+            alert_check.subprocess.run, alert_check.tg, alert_check._owner, alert_check.CHECKS)
+    hb = "/tmp/test_superbot_hbfile"
+    open(hb, "w").close()
+    os.utime(hb, (time.time() - 3600, time.time() - 3600))
+    calls, sent = [], []
+    class R:
+        returncode, stderr = 0, ""
+    alert_check.STATE_FILE, alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE = tmp, hb, hb
+    alert_check.subprocess.run = lambda c, **k: (calls.append(c), R())[1]
+    alert_check.tg = lambda m, **p: sent.append(p)
+    alert_check._owner = lambda: "42"
+    alert_check.CHECKS = {"bot": alert_check.check_bot}
+    alert_check.RESTART_TS.clear()
+    with open(tmp, "w") as f:
+        json.dump({"bot": [True, ""]}, f)
+    alert_check.run()
+    assert calls == [["systemctl", "--user", "restart", "superbot.service"]]
+    assert "restart otomatis" in sent[0]["text"]
+    alert_check.RESTART_TS.clear()
+    ok, msg = alert_check.check_bot()          # still stale, inside cooldown → no 2nd restart
+    assert not ok and "tidak diulang" in msg and len(calls) == 1
+    (alert_check.STATE_FILE, alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE,
+     alert_check.subprocess.run, alert_check.tg, alert_check._owner, alert_check.CHECKS) = orig
+    os.remove(tmp)
+    os.remove(hb)
+
+
+def test_jobs_list_filters_mounts():
+    orig = stats.subprocess.run
+    class R:
+        stdout = ("run-docker-netns-x.mount loaded active mounted /run/docker\n"
+                  "run-user-1000.mount loaded active mounted /run/user/1000\n"
+                  "run-rabc123.service loaded active running sleep\n")
+    stats.subprocess.run = lambda *a, **k: R()
+    try:
+        assert stats.jobs_list() == ["run-rabc123.service loaded active running sleep"]
+    finally:
+        stats.subprocess.run = orig
+
+
 class _Resp:
     def __init__(self, data):
         self._d = data
@@ -634,6 +679,8 @@ def test_health_report():
 def test_check_bot():
     d = _tmp_cfg("hb")
     orig_hb, orig_owner = alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE
+    orig_rs = alert_check._auto_restart
+    alert_check._auto_restart = lambda: " — restart otomatis"   # never restart the real service in tests
     alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE = f"{d}/heartbeat", f"{d}/owner"
     ok, _ = alert_check.check_bot()
     assert ok                                            # fresh install: belum ada owner → no alarm
@@ -648,6 +695,7 @@ def test_check_bot():
     os.utime(alert_check.HEARTBEAT_FILE, (now - 900, now - 900))
     ok, msg = alert_check.check_bot()
     assert not ok and "15" in msg                        # stale → alarm dengan umur menit
+    alert_check._auto_restart = orig_rs
     alert_check.HEARTBEAT_FILE, alert_check.OWNER_FILE = orig_hb, orig_owner
 
 

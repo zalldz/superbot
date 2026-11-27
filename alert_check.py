@@ -17,7 +17,9 @@ STATE_FILE = f"{CFG_DIR}/alert_state.json"
 HEARTBEAT_FILE = f"{CFG_DIR}/heartbeat"
 OWNER_FILE = f"{CFG_DIR}/owner"
 DISK_PCT = 85
-BOT_STALE_S = 600       # superbot heartbeat older than this → alert
+BOT_STALE_S = 600       # superbot heartbeat older than this → alert + auto-restart
+RESTART_COOLDOWN_S = 1800
+RESTART_TS: list[float] = []   # set by _auto_restart, persisted by run()
 
 
 def _sh(cmd: list[str]) -> str:
@@ -82,8 +84,23 @@ def check_bot() -> tuple[bool, str]:
             return True, "superbot belum pernah jalan"   # fresh install: no alarm
         return False, "superbot heartbeat hilang (bot hang?)"
     if age > BOT_STALE_S:
-        return False, f"superbot hang (heartbeat {int(age // 60)} menit lalu)"
+        return False, f"superbot hang (heartbeat {int(age // 60)} menit lalu)" + _auto_restart()
     return True, ""
+
+
+def _auto_restart() -> str:
+    """Heartbeat is its own thread (30s), so >10 min stale = really hung. Restart, max once per 30 min."""
+    try:
+        with open(STATE_FILE) as f:
+            last = json.load(f).get("restart_ts", 0)
+    except (OSError, json.JSONDecodeError):
+        last = 0
+    if time.time() - last < RESTART_COOLDOWN_S:
+        return " — sudah di-restart baru-baru ini, tidak diulang"
+    r = subprocess.run(["systemctl", "--user", "restart", "superbot.service"],
+                       capture_output=True, text=True, timeout=60)
+    RESTART_TS.append(time.time())
+    return " — restart otomatis" + ("" if r.returncode == 0 else f" GAGAL: {r.stderr.strip()[:100]}")
 
 
 CHECKS = {"disk": check_disk, "units": check_units, "docker": check_docker, "bot": check_bot}
@@ -113,6 +130,7 @@ def run():
             tg("sendMessage", chat_id=_owner(), text=f"🚨 ALERT {key}: {curr[key][1]}", **extra)
         elif not now_bad and was_bad and prev_entry is not None:
             tg("sendMessage", chat_id=_owner(), text=f"✅ PULIH {key}")
+    curr["restart_ts"] = RESTART_TS[-1] if RESTART_TS else prev.get("restart_ts", 0)
     with open(STATE_FILE, "w") as f:
         json.dump(curr, f)
 
