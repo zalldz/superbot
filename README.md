@@ -133,7 +133,7 @@ is sent with every message.
   "bot_name": "Superbot",
   "lang": "en",
   "extra_prompt": "You are sarcastic but helpful.",
-  "permission_mode": "bypassPermissions",
+  "permission_mode": "acceptEdits",
   "claude_env": {},
   "model": "",
   "memory_dir": "",
@@ -251,17 +251,26 @@ Regexes are a guard rail, not a sandbox.
 **Secret redaction.** Every outgoing message and file is scrubbed of the bot token and of
 any env value whose name contains KEY / TOKEN / SECRET / PASSWORD.
 
-**Your Telegram chat is a root shell on this machine.** The bot runs Claude Code with
-`bypassPermissions`: any message you send can execute commands with your user's rights.
-That is the point — but treat your Telegram account accordingly (enable 2FA, check
-active sessions).
+**Your Telegram chat is a shell on this machine.** Choose how much power Claude gets
+via `permission_mode`:
+
+| Mode | File edits | Bash commands | Who it's for |
+|---|---|---|---|
+| `default` | asks | asks every command | maximum caution |
+| `acceptEdits` **(default)** | auto-ok | asks every command | daily driver, safe out of the box |
+| `bypassPermissions` | auto-ok | auto-ok (power mode) | you know the machine, you want speed |
+
+Whichever mode you pick, `confirm_patterns` (the ✅/⛔ Telegram buttons for destructive
+commands) stay active — they are the real safety net. `bypassPermissions` means any
+message you send can execute commands with your user's rights; treat your Telegram
+account accordingly (enable 2FA, check active sessions).
 
 - Ownership is locked to one chat id, claimed via a pairing code printed only in the
   machine's journal.
 - Only one machine may poll a given bot token at a time (Telegram limitation) — running
   the bot on two hosts against one token causes conflicts.
 - For extra isolation, run the service under a dedicated user or in a container, and
-  set `permission_mode` in the config to something tighter if you prefer.
+  keep `permission_mode` on `acceptEdits` or `default`.
 - All data (session, memory, media) lives in `~/.config/superbot/` — delete it and the
   bot forgets everything.
 

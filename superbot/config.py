@@ -98,7 +98,7 @@ DEFAULT_CONFIG = {
     "bot_name": "Superbot",
     "lang": "en",                 # "en" | "id"
     "extra_prompt": "",           # appended to the identity prompt
-    "permission_mode": "bypassPermissions",   # your machine, your bot
+    "permission_mode": "acceptEdits",   # file edits auto-ok; Bash asks unless you switch to bypassPermissions (power mode)
     "claude_env": {},             # e.g. {"ANTHROPIC_API_KEY": "..."} if not using `claude login`,
                                   # or a 3rd-party endpoint: ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN
     "model": "",                  # passed as --model (e.g. "sonnet", "glm-4.6"); empty = claude default

@@ -2,7 +2,7 @@
   "bot_name": "Superbot",
   "lang": "en",
   "extra_prompt": "",
-  "permission_mode": "bypassPermissions",
+  "permission_mode": "acceptEdits",
   "claude_env": {},
   "model": "",
   "memory_dir": "",
