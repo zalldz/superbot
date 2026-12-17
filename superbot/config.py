@@ -128,6 +128,9 @@ DEFAULT_CONFIG = {
     "auto_model": {},             # e.g. {"light": "sonnet", "heavy": "opus"}: every message runs on "light";
                                   # start it with "!" for "heavy". /model <name> overrides "light"
     "quick_commands": {},         # {"/disk": "df -h /"}: owner-only shell shortcuts, no AI, 0 tokens. /menu = buttons
+    "web_port": 0,                # >0: OpenAI-compatible HTTP door (/v1/chat/completions) into the same session
+    "web_hosts": ["127.0.0.1"],   # addresses to bind (add your Tailscale IP); never 0.0.0.0 without a firewall
+    "web_auth_file": "",          # YAML with basic_auth: username + scrypt password_hash (e.g. Hermes config.yaml)
     "whisper_model": "",          # faster-whisper model ("base", "small") → voice notes transcribed locally
 }
 

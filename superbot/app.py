@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from . import memory, approval, config, i18n, runner, stats, tgapi, undo, workspace
+from . import memory, approval, config, i18n, runner, stats, tgapi, undo, webapi, workspace
 
 
 def run_quick(chat_id: str, cmd: str, arg: str = ""):
@@ -34,7 +34,7 @@ def run_quick(chat_id: str, cmd: str, arg: str = ""):
 
 
 def menu_keyboard() -> dict:
-    keys = [k for k, v in config.CONFIG["quick_commands"].items() if "{arg}" not in v] + ["/help", "/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/find", "/fleet", "/ro", "/model", "/health"]
+    keys = [k for k, v in config.CONFIG["quick_commands"].items() if "{arg}" not in v] + ["/help", "/new", "/usage", "/cost", "/undo", "/diff", "/jobs", "/restart", "/find", "/fleet", "/ro", "/model", "/health"]
     return {"keyboard": [[{"text": k} for k in keys[i:i + 3]] for i in range(0, len(keys), 3)],
             "resize_keyboard": True, "is_persistent": True}
 
@@ -205,6 +205,10 @@ def handle_command(chat_id: str, text: str) -> bool:
         else:
             config.update_state(model="" if arg == "default" else arg)
             tgapi.send(chat_id, i18n._s("model_set", active=arg))
+    elif cmd == "/restart":
+        tgapi.send(chat_id, "🔄 restart superbot…")
+        subprocess.Popen(["systemd-run", "--user", "--on-active=3", "--collect", "systemctl", "--user", "restart", "superbot.service"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=config.ENV)
     elif cmd == "/id":
         st = config.load_state()
         tgapi.send(chat_id, f"chat_id: `{chat_id}`\nsession: `{workspace.load_session() or '(none)'}`\n"
@@ -398,6 +402,7 @@ def main():
     threading.Thread(target=_heartbeat, daemon=True).start()
     threading.Thread(target=runner.worker, daemon=True).start()
     threading.Thread(target=stats.digest_loop, daemon=True).start()
+    webapi.start()
     if config.CONFIG["heartbeat_minutes"] > 0:
         threading.Thread(target=runner.heartbeat_agent, daemon=True).start()
     offset = 0

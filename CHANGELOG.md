@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.0 — 2026-12-17
+
+- New optional web door (`web_port` > 0, off by default): OpenAI-compatible `/v1/chat/completions` (stream or not), `/v1/models`, `/healthz`, into the same Claude session as Telegram. Auth is HTTP Basic or `Bearer <password>` checked against a scrypt hash in `web_auth_file` (read-only, never copied); 5 failures per IP in 5 min → 429. Bind addresses in `web_hosts`.
+- `/restart` command (restarts the service after 3 s).
+
 ## 2.11.3 — 2026-11-27
 
 Audit fixes:

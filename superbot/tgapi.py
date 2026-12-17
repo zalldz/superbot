@@ -169,7 +169,7 @@ def deliver(chat_id: str, reply: str, reply_to: int | None = None, collapse: boo
     return send(chat_id, reply, reply_to=reply_to)
 
 
-COMMANDS = [("help", "daftar perintah"), ("new", "sesi baru"), ("stop", "hentikan tugas"),
+COMMANDS = [("help", "daftar perintah"), ("new", "sesi baru"), ("restart", "restart superbot"), ("stop", "hentikan tugas"),
             ("model", "ganti model"), ("ro", "mode baca-saja"), ("undo", "batalkan edit terakhir"),
             ("diff", "lihat edit terakhir"), ("brain", "indeks memori"), ("find", "cari memori/riwayat"),
             ("health", "cek server"), ("jobs", "job latar belakang"), ("usage", "pemakaian"),
