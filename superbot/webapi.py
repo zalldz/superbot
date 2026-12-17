@@ -86,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
         """One line per request (method, path, status; never headers or bodies) for compat debugging."""
         try:
             with open(config.CFG_DIR + "/web.log", "a") as f:
-                f.write(f"{time.strftime('%F %T')} {self._ip()} {self.command} {self.path[:200]} {code}\n")
+                f.write(f"{time.strftime('%F %T')} {self._ip()} {self.command} {self.path.split('?')[0][:200]} {code}\n")
         except OSError:
             pass
 
@@ -118,7 +118,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(401)
         self.send_header("WWW-Authenticate", 'Basic realm="lira"')
         self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")   # unread POST body must not be parsed as the next request (and logged)
         self.end_headers()
+        self.close_connection = True
         return False
 
     def do_GET(self):
