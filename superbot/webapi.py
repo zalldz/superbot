@@ -82,6 +82,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def log_request(self, code="-", size="-"):
+        """One line per request (method, path, status; never headers or bodies) for compat debugging."""
+        try:
+            with open(config.CFG_DIR + "/web.log", "a") as f:
+                f.write(f"{time.strftime('%F %T')} {self._ip()} {self.command} {self.path[:200]} {code}\n")
+        except OSError:
+            pass
+
     def _ip(self) -> str:
         ip = self.client_address[0]
         return self.headers.get("CF-Connecting-IP", ip) if ip in ("127.0.0.1", "::1") else ip
