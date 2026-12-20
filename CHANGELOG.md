@@ -3,6 +3,7 @@
 ## 2.13.2 — 2026-12-20
 
 - `usage.jsonl` now records `cache_read` / `cache_write` tokens per round, so prompt-cache savings can be measured.
+- `deploy.sh` refuses to run when the live dir has files newer than the repo (edits made straight in live were once overwritten); `FORCE=1` overrides.
 
 ## 2.13.1 — 2026-12-20
 
