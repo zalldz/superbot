@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.2 — 2026-12-20
+
+- `usage.jsonl` now records `cache_read` / `cache_write` tokens per round, so prompt-cache savings can be measured.
+
 ## 2.13.1 — 2026-12-20
 
 - Recall precision: a memory is returned only if it matches a rare term in its name/keywords/description, or ≥2 terms of which one is rare (generic words like "kerjakan"/"lanjut" no longer pull random memories). Memories with `type: feedback` + `source: web|tool` are never recalled (rules only come from boo/self).

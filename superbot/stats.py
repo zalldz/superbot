@@ -25,6 +25,8 @@ def log_usage(d: dict, session_id: str, priced: bool = True):
                               + (usage.get("cache_read_input_tokens") or 0)
                               + (usage.get("cache_creation_input_tokens") or 0))
         entry["tokens_out"] = usage.get("output_tokens") or 0
+        entry["cache_read"] = usage.get("cache_read_input_tokens") or 0      # measures prompt-cache hits
+        entry["cache_write"] = usage.get("cache_creation_input_tokens") or 0
     line = json.dumps(entry) + "\n"
     try:
         if os.path.exists(config.USAGE_FILE) and os.path.getsize(config.USAGE_FILE) > config.USAGE_MAX_BYTES:
