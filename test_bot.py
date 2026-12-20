@@ -25,6 +25,7 @@ def _no_network(*a, **k):
 urllib.request.urlopen = _no_network
 from superbot import app, approval, config, i18n, memory, richtext, runner, stats, tgapi, undo, workspace
 import alert_check
+config.CONFIG["semantic_recall"] = False      # tests never spawn memrecall (own test below)
 
 REAL_MEMORY_DIR = config.MEMORY_DIR
 REAL_USER_BASE = os.environ.get("PYTHONUSERBASE") or "/home/" + __import__("pwd").getpwuid(os.getuid()).pw_name + "/.local"
@@ -64,6 +65,40 @@ def test_memory_recall_and_reindex():
     finally:
         config.MEMORY_DIR, config.MEMORY_INDEX = orig
         memory._CACHE["key"] = None
+
+
+def test_semantic_recall_fallback():
+    import subprocess
+    d = _tmp_cfg("mem3")
+    with open(f"{d}/vault.md", "w") as f:
+        f.write("---\nname: vault\ndescription: brankas\n---\nx\n")
+    with open(f"{d}/MEMORY.md", "w") as f:
+        f.write("- [V](vault.md) — brankas\n")
+    orig = (config.MEMORY_DIR, config.MEMORY_INDEX, subprocess.run, memory._mem_available_mb)
+    config.MEMORY_DIR, config.MEMORY_INDEX = d, f"{d}/MEMORY.md"
+    memory._CACHE["key"] = None
+    calls = []
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "Content: [vault.md]\nContent: [ghost.md]\n", "")
+    subprocess.run, memory._mem_available_mb = fake, lambda: 2000
+    config.CONFIG["semantic_recall"] = True
+    try:
+        q = "simpan sandi penting dimana ya"
+        assert [h["file"] for h in memory.semantic_recall(q)] == ["vault.md"]   # unknown file dropped
+        memory.semantic_recall(q)
+        assert len(calls) == 1                                                  # cached
+        assert memory.semantic_recall("ya ok") == []                            # trivial: no call
+        memory._mem_available_mb = lambda: 500
+        assert memory.semantic_recall("pertanyaan lain yang panjang sekali") == [] and len(calls) == 1  # low RAM
+        subprocess.run = lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired("m", 1))
+        memory._mem_available_mb = lambda: 2000
+        assert memory.semantic_recall("pertanyaan timeout yang panjang") == []
+    finally:
+        config.CONFIG["semantic_recall"] = False
+        config.MEMORY_DIR, config.MEMORY_INDEX, subprocess.run, memory._mem_available_mb = orig
+        memory._CACHE["key"] = None
+        memory._SEM_CACHE.clear()
 
 
 def test_md_to_html():
@@ -246,6 +281,7 @@ def test_optional_config():
     assert config.third_party(env) and not config.third_party({})   # 3rd-party endpoint → $ not priced
     config.CONFIG_FILE = os.path.expanduser("~/.config/superbot/config.json")
     config.CONFIG.update(config.load_config())
+    config.CONFIG["semantic_recall"] = False
 
 
 def test_alert_dedup():

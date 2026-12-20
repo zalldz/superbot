@@ -9,6 +9,8 @@ Now, without spending a single AI token:
 """
 import os
 import re
+import subprocess
+import threading
 from . import config
 
 _CACHE = {"key": None, "items": []}
@@ -93,8 +95,50 @@ def recall(query: str, k: int = 5) -> list[dict]:
     return [it for _, _, it in scored[:k]]
 
 
+_SEM_LOCK = threading.Lock()
+_SEM_CACHE: dict = {}
+
+
+def _mem_available_mb() -> int:
+    try:
+        with open("/proc/meminfo") as f:
+            for l in f:
+                if l.startswith("MemAvailable:"):
+                    return int(l.split()[1]) // 1024
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def semantic_recall(query: str, k: int = 3) -> list[dict]:
+    """Fallback when keywords find nothing: `memrecall` (embeddings, ~10-25 s, ~720 MB in its own
+    cgroup). Only for substantive queries, only with RAM to spare, one at a time, hard timeout,
+    result cached per query; any failure → []. Off with config "semantic_recall": false."""
+    if not config.CONFIG.get("semantic_recall", True) or query.startswith("[SESSION ENDING") \
+            or len(_tokens(query)) < 3:
+        return []
+    key = query.strip().lower()[:300]
+    if key in _SEM_CACHE:
+        return _SEM_CACHE[key]
+    if _mem_available_mb() < 1200 or not _SEM_LOCK.acquire(blocking=False):
+        return []
+    try:
+        out = subprocess.run(["memrecall", query[:300], str(k)], capture_output=True, text=True,
+                             timeout=int(config.CONFIG.get("semantic_timeout", 25)), env=config.ENV).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    finally:
+        _SEM_LOCK.release()
+    by_file = {it["file"]: it for it in scan() if not it["stale"]}
+    hits = [by_file[f] for f in dict.fromkeys(re.findall(r"Content: \[([^\]]+\.md)\]", out)) if f in by_file][:k]
+    if len(_SEM_CACHE) > 50:
+        _SEM_CACHE.clear()
+    _SEM_CACHE[key] = hits
+    return hits
+
+
 def recall_block(query: str) -> str:
-    hits = recall(query)
+    hits = recall(query) or semantic_recall(query)
     if not hits:
         return ""
     rows = "\n".join(f"- {h['file']} — {h['desc'][:160]}" for h in hits)

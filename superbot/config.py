@@ -123,6 +123,8 @@ DEFAULT_CONFIG = {
     "fleet": {},                  # {"spokes": {"name": "ssh-alias"}, "key": "~/.ssh/fleet_ed25519"}: read-only /fleet
     "memory_dir": "",             # custom memory dir; empty = ~/.config/superbot/memory.
                                   # set it to your terminal Claude memory dir to share one brain
+    "semantic_recall": True,      # no keyword hit → fallback to `memrecall` (embeddings; needs >1.2 GB free RAM)
+    "semantic_timeout": 25,       # seconds before the fallback gives up
     "env_file": "",               # optional shell rc (e.g. "~/.zshrc") — ANTHROPIC_* exports are
                                   # parsed from it, so you don't duplicate keys in claude_env
     "auto_model": {},             # e.g. {"light": "sonnet", "heavy": "opus"}: every message runs on "light";

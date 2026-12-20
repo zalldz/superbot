@@ -193,6 +193,7 @@ everything at Anthropic rates).
 
 Optional integrations (all default off):
 
+- **`semantic_recall`** (default true) / **`semantic_timeout`** (25) — when keyword recall finds nothing, fall back to the `memrecall` command (embeddings). Skipped if <1.2 GB RAM is free; failures are silent.
 - **`memory_dir`** — custom memory dir (default `~/.config/superbot/memory`). Point it
   at your terminal Claude Code memory dir (e.g. `~/.claude/projects/<project>/memory`)
   and the bot shares one brain with your terminal sessions: memories written from

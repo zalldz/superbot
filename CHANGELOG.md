@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.12.1 — 2026-12-20
+
+- Memory recall: when keywords match nothing and the message has ≥3 meaningful words, falls back to `memrecall` (semantic). Guards: >1.2 GB free RAM, one at a time, 25 s timeout, per-query cache, any failure = no recall. Off with `semantic_recall: false`.
+
 ## 2.12.0 — 2026-12-17
 
 - New optional web door (`web_port` > 0, off by default): OpenAI-compatible `/v1/chat/completions` (stream or not), `/v1/models`, `/healthz`, into the same Claude session as Telegram. Auth is HTTP Basic or `Bearer <password>` checked against a scrypt hash in `web_auth_file` (read-only, never copied); 5 failures per IP in 5 min → 429. Bind addresses in `web_hosts`.
