@@ -42,7 +42,7 @@ def test_memory_recall_and_reindex():
     d = _tmp_cfg("mem2")
     def mk(fn, name, desc, idx=None):
         with open(f"{d}/{fn}.md", "w") as f:
-            f.write(f"---\nname: {name}\ndescription: \"{desc}\"\nmetadata:\n  type: project\n---\nbody\n")
+            f.write(f"---\nname: {name}\ndescription: \"{desc}\"\nmetadata:\n  type: project\n---\nbody {"unik zebra" if fn == "shop-pos" else ""}\n")
     mk("shop-pos", "shop-pos", "POS kasir printer QRIS")
     mk("phone-adb", "phone-adb", "phone over adb")
     mk("old-thing", "old-thing", "printer kasir lama")
@@ -55,8 +55,10 @@ def test_memory_recall_and_reindex():
     try:
         assert [h["file"] for h in memory.recall("cek printer kasir")] == ["shop-pos.md"]   # [BASI] skipped
         assert memory.recall("halo apa kabar") == []                                         # stopwords only
-        assert "shop-pos.md" in workspace.system_prompt("printer qris kasir")
-        assert "RECALLED MEMORIES" not in workspace.system_prompt("halo")
+        assert "shop-pos.md" in memory.recall_block("printer qris kasir")
+        assert memory.recall_block("halo") == "" and memory.recall_block("[heartbeat] printer kasir") == ""
+        assert "recalled-memories" not in workspace.system_prompt()     # cacheable: no per-message block
+        assert [h["file"] for h in memory.recall("body unik zebra")] == ["shop-pos.md"]   # body is searched
         assert memory.reindex() == (1, 1)                    # phone-adb added, gone.md dropped
         idx = open(f"{d}/MEMORY.md").read()
         assert "phone-adb.md" in idx and "gone.md" not in idx and "[BASI] [Old]" in idx
@@ -64,6 +66,35 @@ def test_memory_recall_and_reindex():
         assert "3 memories" in memory.index_block()
     finally:
         config.MEMORY_DIR, config.MEMORY_INDEX = orig
+        memory._CACHE["key"] = None
+
+
+def test_memory_provenance_dead_and_handoff_age():
+    d = _tmp_cfg("mem3")
+    def mk(fn, desc, extra=""):
+        with open(f"{d}/{fn}.md", "w") as f:
+            f.write(f"---\nname: {fn}\ndescription: \"{desc}\"\nmetadata:\n  type: feedback\n{extra}---\nisi\n")
+    mk("rule-web", "aturan printer kasir dari web", "  source: web\n")
+    mk("rule-boo", "aturan printer kasir dari boo", "  source: boo\n")
+    mk("gone", "DIBATALKAN printer kasir lama")
+    mk("super", "printer kasir versi lama", "  superseded_by: rule-boo\n")
+    for i in range(20):                                                 # realistic corpus: idf needs other docs
+        mk(f"filler{i}", f"topik lain nomor {i} soal server")
+    with open(f"{d}/MEMORY.md", "w") as f:
+        f.write("# Memory Index\n")
+    orig = (config.MEMORY_DIR, config.MEMORY_INDEX, config.HANDOFF_MD)
+    config.MEMORY_DIR, config.MEMORY_INDEX, config.HANDOFF_MD = d, f"{d}/MEMORY.md", f"{d}/handoff.md"
+    memory._CACHE["key"] = None
+    try:
+        got = {h["file"]: h for h in memory.recall("printer kasir")}
+        assert set(got) == {"rule-boo.md", "gone.md"}              # web-sourced rule + superseded skipped
+        assert got["gone.md"]["dead"] and "⚠" in memory.recall_block("printer kasir")
+        open(config.HANDOFF_MD, "w").write("(2020-01-01 10:00)\nlama")
+        assert "STALE: " in workspace.system_prompt() and "days old" in workspace.system_prompt()
+        open(config.HANDOFF_MD, "w").write(f"({time.strftime('%Y-%m-%d')} 10:00)\nbaru")
+        assert "STALE" not in workspace.system_prompt()
+    finally:
+        config.MEMORY_DIR, config.MEMORY_INDEX, config.HANDOFF_MD = orig
         memory._CACHE["key"] = None
 
 

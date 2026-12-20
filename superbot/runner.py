@@ -155,7 +155,7 @@ def run_claude(text: str, chat_id: str = "", model: str = "", ephemeral: bool = 
     sid = thread or ("" if ephemeral else workspace.load_session())
     cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose",
            "--permission-mode", config.CONFIG["permission_mode"],
-           "--append-system-prompt", workspace.system_prompt(text)]
+           "--append-system-prompt", workspace.system_prompt()]
     if model:
         cmd += ["--model", model]
     cmd += [str(x) for x in config.CONFIG["claude_args"]]
@@ -211,7 +211,12 @@ def run_claude(text: str, chat_id: str = "", model: str = "", ephemeral: bool = 
         killer = threading.Timer(config.TIMEOUT, lambda: (timed_out.set(), kill_tree(proc)))
         killer.start()
         try:
-            proc.stdin.write(text)
+            try:
+                blk = memory.recall_block(text)
+            except Exception:                        # recall must never block a round
+                blk = ""
+            # after "typing…" started; user message keeps the system prompt cacheable
+            proc.stdin.write(f"{blk}\n\n{text}" if blk else text)
             proc.stdin.close()
             for line in proc.stdout:
                 try:
@@ -288,6 +293,8 @@ def rotate(reflect: bool = True):
         return
     if reflect and config.load_state().get("ctx", 0) > 3000:      # tiny sessions: nothing to learn
         note, _, ok = run_claude(REFLECT_PROMPT, model=config.CONFIG["reflect_model"])
+        if not ok:                                                # one retry: a failed reflection loses lessons for good
+            note, _, ok = run_claude(REFLECT_PROMPT, model=config.CONFIG["reflect_model"])
         if ok and note:
             with open(config.HANDOFF_MD, "w") as f:
                 f.write(f"({time.strftime('%Y-%m-%d %H:%M')})\n{note[:1500]}\n")

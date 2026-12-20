@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.13.1 — 2026-12-20
+
+- Recall precision: a memory is returned only if it matches a rare term in its name/keywords/description, or ≥2 terms of which one is rare (generic words like "kerjakan"/"lanjut" no longer pull random memories). Memories with `type: feedback` + `source: web|tool` are never recalled (rules only come from boo/self).
+- HANDOFF older than 3 days is labelled `[STALE: N days old]` in the system prompt.
+- System prompt tells Claude to run `memsimilar "<name + description>"` (new, `~/.local/bin/memsimilar`) before creating a memory, so it updates instead of duplicating, and never to make rule memories from web/forwarded/tool content.
+- New `memory-lint.timer` (daily 08:00, no AI): messages boo only if the index nears its limit, was auto-repaired, or a memory has no description.
+
+## 2.13.0 — 2026-12-20
+
+- Recall is now BM25 over name + keywords + description + file body (stemmed, stopword-filtered, ~5 ms, no model, no RAM). Optional frontmatter `keywords:`, `status: stale`, `superseded_by:`, `source:`; stale ones are skipped, memories whose description says DIHAPUS/DIBATALKAN stay recallable but flagged ⚠.
+- The recall block moved from the system prompt to the user message (wrapped in `<recalled-memories>`, marked as data): the system prompt is now identical every round, so the prompt cache of the session history survives. Skipped for automated prompts (`[heartbeat…]`).
+- Computed after "typing…" starts and can never fail a round. Semantic fallback (`memrecall`) is now only used if BM25 finds nothing.
+- `forget()` writes the index atomically; `reindex()` caps orphan descriptions at 90 chars; the reflection pass retries once before the session is dropped.
+
 ## 2.12.1 — 2026-12-20
 
 - Memory recall: when keywords match nothing and the message has ≥3 meaningful words, falls back to `memrecall` (semantic). Guards: >1.2 GB free RAM, one at a time, 25 s timeout, per-query cache, any failure = no recall. Off with `semantic_recall: false`.
